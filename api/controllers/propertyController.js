@@ -25,7 +25,29 @@ const postAProperty = async (req, res) => {
 
     const propertyID = propertyResult.rows[0].id;
 
-    for (const entry of investors) {
+    // Each investor's share of the investment. If a percentage was typed for
+    // everyone it must add up to 100; if left empty it is worked out from
+    // the amounts invested.
+    const typed = investors.map((e) => Number(e.percentage));
+    const allTyped = typed.every((p) => Number.isFinite(p) && p > 0 && p <= 100);
+    let percentages;
+    if (allTyped) {
+      const total = typed.reduce((a, p) => a + p, 0);
+      if (Math.abs(total - 100) > 0.01) {
+        throw Object.assign(new Error("Percentages must add up to 100."), {
+          badRequest: true,
+        });
+      }
+      percentages = typed;
+    } else {
+      const amounts = investors.map((e) => Number(e.amount_invested) || 0);
+      const sum = amounts.reduce((a, n) => a + n, 0);
+      percentages = amounts.map((n) =>
+        sum > 0 ? (n / sum) * 100 : 100 / investors.length,
+      );
+    }
+
+    for (const [index, entry] of investors.entries()) {
       const { investor_name, amount_invested, preferred_return } = entry;
 
       const investorResult = await client.query(
@@ -40,9 +62,16 @@ const postAProperty = async (req, res) => {
           investor_id,
           property_id,
           invested_amount,
-          perf_return
-        ) VALUES ($1, $2, $3, $4)`,
-        [investorID, propertyID, amount_invested, preferred_return],
+          perf_return,
+          percentage
+        ) VALUES ($1, $2, $3, $4, $5)`,
+        [
+          investorID,
+          propertyID,
+          amount_invested,
+          preferred_return,
+          percentages[index],
+        ],
       );
     }
 
@@ -52,6 +81,9 @@ const postAProperty = async (req, res) => {
   } catch (error) {
     await client.query("ROLLBACK"); // ✅ critical
     console.error(error);
+    if (error.badRequest) {
+      return res.status(400).json({ error: error.message });
+    }
     res.status(500).json({ error: "Server error" });
   } finally {
     client.release();
@@ -115,11 +147,13 @@ const getPropertyById = async (req, res) => {
         i.name AS investor_name,
         inv.invested_amount,
         inv.perf_return,
+        inv.percentage,
         inv.role,
         inv.id AS investment_id
       FROM investors i
       JOIN investments inv ON inv.investor_id = i.id
       WHERE inv.property_id = $1
+      ORDER BY inv.id
       `,
       [propertyId],
     );
@@ -135,6 +169,7 @@ const getPropertyById = async (req, res) => {
         name: row.investor_name,
         invested_amount: row.invested_amount,
         perf_return: row.perf_return,
+        percentage: row.percentage === null ? null : Number(row.percentage),
         role: row.role,
         investment_id: row.investment_id,
       })),

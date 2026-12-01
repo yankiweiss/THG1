@@ -1,0 +1,65 @@
+/* client/src/css/poolreport.css - styles for the Pool Report tab */
+
+/* ---------- Pool report ---------- */
+.rp-pool-table th,
+.rp-pool-table td {
+  text-align: right;
+}
+.rp-pool-table th.rp-q {
+  text-align: center;
+}
+.rp-pool-id {
+  font-weight: 400;
+  font-size: 11px;
+  opacity: 0.85;
+}
+.rp-pool-table td.rp-pool-year,
+.rp-pool-table td.rp-pool-q {
+  text-align: center;
+  font-weight: 700;
+  background: #f3f6fb;
+}
+.rp-pool-table td.rp-pool-label {
+  text-align: left;
+  white-space: nowrap;
+}
+.rp-pool-table tr.rp-year-end td {
+  border-bottom: 2px solid #2570c0;
+}
+
+/* narrow table: every column only as wide as its text */
+.rp-page .rp-pool-table {
+  width: max-content !important;
+  max-width: none;
+  table-layout: auto;
+}
+.rp-page .rp-pool-table th,
+.rp-page .rp-pool-table td {
+  width: 1% !important;
+}
+.rp-page .rp-pool-table th:nth-child(-n + 3),
+.rp-page .rp-pool-table td.rp-pool-year,
+.rp-page .rp-pool-table td.rp-pool-q,
+.rp-page .rp-pool-table td.rp-pool-label {
+  width: 1px !important;
+  white-space: nowrap;
+  padding-left: 10px !important;
+  padding-right: 10px !important;
+}
+.rp-page .rp-pool-table th:nth-child(1),
+.rp-page .rp-pool-table th:nth-child(2) {
+  text-align: center;
+}
+.rp-page .rp-pool-table th.rp-q {
+  white-space: nowrap;
+  min-width: 120px;
+}
+.rp-page .rp-pool-table td:nth-child(n + 4) {
+  min-width: 120px;
+}
+
+/* blue line under the Year and Quarter cells where a year ends */
+.rp-page .rp-pool-table td.rp-pool-year.rp-year-end,
+.rp-page .rp-pool-table td.rp-pool-q.rp-year-end {
+  border-bottom: 2px solid #2570c0;
+}

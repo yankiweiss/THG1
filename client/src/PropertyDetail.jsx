@@ -1,4 +1,5 @@
 import "./css/index.css";
+import "./css/pool.css";
 import { useParams, Link } from "react-router-dom";
 import { FiPlus } from "react-icons/fi";
 import { MdOutlineUploadFile } from "react-icons/md";
@@ -8,6 +9,22 @@ import { format, parseISO } from "date-fns";
 import Loading from "./Loading";
 import { authFetch } from "./authFetch";
 import { notifyDataChanged } from "./utils/reportRefresh";
+import {
+  PERCENT_TOLERANCE,
+  previousQuarterOf,
+  splitByPercentage,
+} from "./utils/poolSplit";
+
+// the four kinds of event an admin can enter for the whole investment
+const EVENT_OPTIONS = [
+  { value: "Return", label: "Actual Return (A.R.)" },
+  { value: "Capital Call", label: "Capital Call (C.C.)" },
+  { value: "Return to Capital", label: "Return to Capital (R.T.C.)" },
+  { value: "Investment", label: "Investment" },
+];
+const eventLabel = (type) =>
+  EVENT_OPTIONS.find((o) => o.value === type)?.label ?? type;
+const shortDate = (s) => format(parseISO(s), "MM/dd/yyyy");
 
 
 const CLOUDINARY_URL =
@@ -23,14 +40,64 @@ function PropertyDetail() {
   const [adding, setAdding] = useState(false);
   const [addError, setAddError] = useState("");
 
+  // pool events (entered once for the whole investment)
+  const [poolEvents, setPoolEvents] = useState([]);
+  const [showAddEvent, setShowAddEvent] = useState(false);
+  const [evType, setEvType] = useState("Return");
+  const [evAmount, setEvAmount] = useState("");
+  const [manualDates, setManualDates] = useState(false);
+  const [evError, setEvError] = useState("");
+  const [evSaving, setEvSaving] = useState(false);
+  const [pctDraft, setPctDraft] = useState({});
+  const [pctError, setPctError] = useState("");
+
   let { id } = useParams();
 
   const fetchProperty = async () => {
     const res = await authFetch(`/properties/${id}`);
     const data = await res.json();
     setPropertyData(data);
+    setPctDraft({});
     setLoading(true);
+
+    try {
+      const pe = await authFetch(`/pool-events/${id}`);
+      if (pe.ok) setPoolEvents(await pe.json());
+    } catch {
+      // the page still works without the event list
+    }
   };
+
+  const investors = propertyData?.investors ?? [];
+  const totalPct = investors.reduce(
+    (sum, inv) => sum + (Number(inv.percentage) || 0),
+    0,
+  );
+  const pctOk =
+    investors.length > 0 &&
+    investors.every((inv) => inv.percentage !== null && inv.percentage !== undefined) &&
+    Math.abs(totalPct - 100) <= PERCENT_TOLERANCE;
+
+  const today = new Date();
+  const prevQuarter = previousQuarterOf(today.getFullYear(), today.getMonth());
+
+  // live preview of how the entered amount will be divided
+  let preview = [];
+  const previewAmount = Number(evAmount);
+  if (pctOk && previewAmount > 0) {
+    try {
+      preview = splitByPercentage(
+        previewAmount,
+        investors.map((inv) => ({
+          id: inv.investment_id,
+          name: inv.name,
+          percentage: Number(inv.percentage),
+        })),
+      );
+    } catch {
+      preview = [];
+    }
+  }
 
   useEffect(() => {
     fetchProperty();
@@ -114,8 +181,10 @@ function PropertyDetail() {
     const name = form.investor_name.value.trim();
     const rawAmount = form.invested_amount.value;
     const rawPref = form.perf_return.value;
+    const rawPct = form.percentage.value;
     const amount = Number(rawAmount);
     const pref = Number(rawPref);
+    const pct = Number(rawPct);
 
     if (
       !name ||
@@ -133,6 +202,11 @@ function PropertyDetail() {
       return;
     }
 
+    if (rawPct === "" || !Number.isFinite(pct) || pct <= 0 || pct > 100) {
+      setAddError("Enter the investor's percentage of this investment (above 0, up to 100).");
+      return;
+    }
+
     setAdding(true);
     try {
       const res = await authFetch("/investor/addInvestor", {
@@ -142,6 +216,7 @@ function PropertyDetail() {
           investor_name: name,
           invested_amount: amount,
           perf_return: pref,
+          percentage: pct,
           property_id: Number(id),
         }),
       });
@@ -155,6 +230,121 @@ function PropertyDetail() {
       setAddError("The investor could not be added. Please try again.");
     } finally {
       setAdding(false);
+    }
+  };
+
+  const resetEventForm = () => {
+    setShowAddEvent(false);
+    setEvType("Return");
+    setEvAmount("");
+    setManualDates(false);
+    setEvError("");
+  };
+
+  const handleAddEvent = async (e) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    setEvError("");
+
+    const amount = Number(evAmount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setEvError("Enter an amount above 0.");
+      return;
+    }
+    if (!pctOk) {
+      setEvError("The investors' percentages must add up to 100% first.");
+      return;
+    }
+
+    const payload = {
+      property_id: Number(id),
+      event_type: evType,
+      event_amount: amount,
+      notes: form.elements.notes.value,
+    };
+
+    if (evType === "Return") {
+      if (manualDates) {
+        payload.from = form.elements.from.value;
+        payload.to = form.elements.to.value;
+        if (!payload.from || !payload.to) {
+          setEvError("Choose both a From and a To date.");
+          return;
+        }
+      } else {
+        // default: the quarter before today
+        payload.from = prevQuarter.from;
+        payload.to = prevQuarter.to;
+      }
+    } else {
+      payload.event_date = form.elements.event_date.value;
+      if (!payload.event_date) {
+        setEvError("Choose the event date.");
+        return;
+      }
+    }
+
+    setEvSaving(true);
+    try {
+      const res = await authFetch("/pool-events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "The event could not be added.");
+
+      await fetchProperty();
+      notifyDataChanged();
+      resetEventForm();
+    } catch (error) {
+      setEvError(error.message || "The event could not be added.");
+    } finally {
+      setEvSaving(false);
+    }
+  };
+
+  const handleDeletePoolEvent = async (poolEvent) => {
+    if (
+      !window.confirm(
+        "Delete this event? It will also be removed from every investor.",
+      )
+    )
+      return;
+    setEvError("");
+    try {
+      const res = await authFetch(`/pool-events/${poolEvent.id}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) throw new Error("Delete failed.");
+      await fetchProperty();
+      notifyDataChanged();
+    } catch {
+      setEvError("The event could not be deleted. Please try again.");
+    }
+  };
+
+  const savePercentage = async (inv) => {
+    const value = Number(pctDraft[inv.investment_id]);
+    if (!Number.isFinite(value) || value <= 0 || value > 100) {
+      setPctError("A percentage must be above 0 and at most 100.");
+      return;
+    }
+    setPctError("");
+    try {
+      const res = await authFetch(
+        `/investments/${inv.investment_id}/percentage`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ percentage: value }),
+        },
+      );
+      if (!res.ok) throw new Error("Save failed.");
+      await fetchProperty();
+      notifyDataChanged();
+    } catch {
+      setPctError("The percentage could not be saved. Please try again.");
     }
   };
 
@@ -301,6 +491,297 @@ const handleCancelAddInvestor = (e) => {
             </div>
           </div>
 
+          <div className="pool-section">
+            <div className="pool-head">
+              <div>
+                <h4 className="fw600">INVESTMENT POOL</h4>
+                <p className="pool-sub">
+                  Events are entered once for the whole investment and divided
+                  among the investors by their percentage.
+                </p>
+              </div>
+
+              {!showAddEvent && (
+                <button
+                  type="button"
+                  className="add-investor"
+                  onClick={() => {
+                    setShowAddEvent(true);
+                    setEvError("");
+                  }}
+                >
+                  <FiPlus style={{ fontSize: "26px" }} />
+                  Add Event
+                </button>
+              )}
+            </div>
+
+            {showAddEvent && (
+              <form className="pool-form" onSubmit={handleAddEvent}>
+                <h5 className="fw600">New event for the whole investment</h5>
+
+                <div className="pool-form-row">
+                  <label className="pool-field">
+                    <span>Event Type</span>
+                    <select
+                      value={evType}
+                      onChange={(e) => setEvType(e.target.value)}
+                    >
+                      {EVENT_OPTIONS.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="pool-field">
+                    <span>Total Amount (whole investment)</span>
+                    <input
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      value={evAmount}
+                      onChange={(e) => setEvAmount(e.target.value)}
+                      required
+                    />
+                  </label>
+
+                  {evType !== "Return" && (
+                    <label className="pool-field">
+                      <span>Event Date</span>
+                      <input type="date" name="event_date" required />
+                    </label>
+                  )}
+                </div>
+
+                {evType === "Return" && (
+                  <div className="pool-ar">
+                    <p className="pool-ar-default">
+                      Applied to the previous quarter:{" "}
+                      <strong>
+                        {prevQuarter.label} ({shortDate(prevQuarter.from)} –{" "}
+                        {shortDate(prevQuarter.to)})
+                      </strong>
+                    </p>
+
+                    <label className="pool-check">
+                      <input
+                        type="checkbox"
+                        checked={manualDates}
+                        onChange={(e) => setManualDates(e.target.checked)}
+                      />
+                      Choose different dates instead
+                    </label>
+
+                    {manualDates && (
+                      <div className="pool-form-row">
+                        <label className="pool-field">
+                          <span>From</span>
+                          <input type="date" name="from" required />
+                        </label>
+                        <label className="pool-field">
+                          <span>To</span>
+                          <input type="date" name="to" required />
+                        </label>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <label className="pool-field pool-notes">
+                  <span>Notes</span>
+                  <textarea name="notes" rows={2} />
+                </label>
+
+                {!pctOk && (
+                  <p className="pd-error">
+                    The investors' percentages add up to{" "}
+                    {totalPct.toFixed(4).replace(/\.?0+$/, "")}%, not 100%. Fix
+                    the percentages below before adding an event.
+                  </p>
+                )}
+
+                {preview.length > 0 && (
+                  <table className="pool-table pool-preview">
+                    <thead>
+                      <tr>
+                        <th>Each investor receives</th>
+                        <th>%</th>
+                        <th>Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {preview.map((row) => (
+                        <tr key={row.id}>
+                          <td>{row.name}</td>
+                          <td>{Number(row.percentage).toFixed(4)}%</td>
+                          <td>{formatNumbers(row.amount)}</td>
+                        </tr>
+                      ))}
+                      <tr className="pool-total-row">
+                        <td>Total</td>
+                        <td></td>
+                        <td>
+                          {formatNumbers(
+                            preview.reduce((sum, row) => sum + row.cents, 0) /
+                              100,
+                          )}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                )}
+
+                {evError && <p className="pd-error">{evError}</p>}
+
+                <div className="add-investor-actions">
+                  <button
+                    type="button"
+                    className="add-investor add-investor-cancel"
+                    onClick={resetEventForm}
+                    disabled={evSaving}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="add-investor"
+                    disabled={evSaving || !pctOk}
+                  >
+                    {evSaving ? "Saving..." : "Add Event"}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {!showAddEvent && evError && <p className="pd-error">{evError}</p>}
+
+            <h5 className="fw600 pool-title">Investor percentages</h5>
+            <table className="pool-table">
+              <thead>
+                <tr>
+                  <th>Investor</th>
+                  <th>Invested</th>
+                  <th>Percentage of investment</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {investors.map((inv) => {
+                  const draft = pctDraft[inv.investment_id];
+                  const shown =
+                    draft !== undefined
+                      ? draft
+                      : inv.percentage === null || inv.percentage === undefined
+                        ? ""
+                        : String(Number(inv.percentage));
+                  return (
+                    <tr key={inv.investment_id}>
+                      <td>{inv.name}</td>
+                      <td>{formatNumbers(inv.invested_amount)}</td>
+                      <td>
+                        <input
+                          className="pool-pct-input"
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="0.0001"
+                          value={shown}
+                          onChange={(e) =>
+                            setPctDraft((prev) => ({
+                              ...prev,
+                              [inv.investment_id]: e.target.value,
+                            }))
+                          }
+                        />{" "}
+                        %
+                      </td>
+                      <td>
+                        {draft !== undefined && (
+                          <button
+                            type="button"
+                            className="pool-save"
+                            onClick={() => savePercentage(inv)}
+                          >
+                            Save
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+                <tr className="pool-total-row">
+                  <td colSpan={2}>Total</td>
+                  <td colSpan={2} className={pctOk ? "pool-ok" : "pool-bad"}>
+                    {totalPct.toFixed(4).replace(/\.?0+$/, "")}%{" "}
+                    {pctOk ? "✓" : "— must be 100% to add events"}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            {pctError && <p className="pd-error">{pctError}</p>}
+            <p className="pool-sub">
+              A changed percentage only applies to events added afterwards.
+              Events already saved keep the split they were saved with.
+            </p>
+
+            <h5 className="fw600 pool-title">Pool events</h5>
+            {poolEvents.length === 0 ? (
+              <p className="pool-sub">No pool events yet.</p>
+            ) : (
+              <div className="pool-scroll">
+                <table className="pool-table">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Event</th>
+                      <th>Amount</th>
+                      <th>Split</th>
+                      <th>Notes</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {poolEvents.map((pe) => (
+                      <tr key={pe.id}>
+                        <td className="pool-nowrap">
+                          {pe.event_type === "Return" && pe.from && pe.to
+                            ? `${shortDate(pe.from)} – ${shortDate(pe.to)}`
+                            : pe.event_date
+                              ? shortDate(pe.event_date)
+                              : "—"}
+                        </td>
+                        <td>{eventLabel(pe.event_type)}</td>
+                        <td className="pool-nowrap fw600">
+                          {formatNumbers(pe.event_amount)}
+                        </td>
+                        <td>
+                          {pe.splits.map((s) => (
+                            <div key={s.investment_id} className="pool-nowrap">
+                              {s.investor_name}: {formatNumbers(s.amount)}
+                            </div>
+                          ))}
+                        </td>
+                        <td>{pe.notes}</td>
+                        <td>
+                          <button
+                            type="button"
+                            className="pool-del"
+                            onClick={() => handleDeletePoolEvent(pe)}
+                            aria-label="Delete event"
+                          >
+                            <RiDeleteBin5Line />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
 <div className="add-investor-section">
         {!showAddInvestor && (
   <button
@@ -358,6 +839,22 @@ const handleCancelAddInvestor = (e) => {
                     min="0"
                     max="100"
                     step="0.01"
+                    className="deal-input"
+                    required
+                  ></input>
+                </div>
+
+                <div className="column-flex" style={{ alignItems: "start" }}>
+                  <label htmlFor="new_percentage" className="fw600">
+                    Percentage of this investment (%)
+                  </label>
+                  <input
+                    id="new_percentage"
+                    name="percentage"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.0001"
                     className="deal-input"
                     required
                   ></input>

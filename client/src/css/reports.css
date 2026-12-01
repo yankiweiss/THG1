@@ -25,8 +25,8 @@
 
 .rp-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .rp-label { font-size: 13px; font-weight: 600; }
-.rp-f-main { width: 230px; }
-.rp-f-small { width: 110px; }
+.rp-f-main { width: 210px; }
+.rp-f-small { width: 100px; }
 .rp-f-wide { width: 300px; }
 .rp-f-date { width: auto; min-width: 150px; }
 

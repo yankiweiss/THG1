@@ -7,6 +7,7 @@ import cors from "cors";
 import authRouter from "./routes/auth.js";
 import propertyRouter from "./routes/property.js";
 import eventRouter from "./routes/event.js";
+import poolEventsRouter from "./routes/poolEvents.js";
 import investorRouter from "./routes/investor.js";
 import investmentsRouter from "./routes/investments.js";
 import investmentsReturnRouter from "./routes/investmentReturn.js";
@@ -50,6 +51,7 @@ app.use("/api/users", usersRouter);
 app.use("/api/properties", propertyRouter);
 app.use("/api/investmentReturn", investmentsReturnRouter);
 app.use("/api/event", eventRouter);
+app.use("/api/pool-events", poolEventsRouter);
 app.use("/api/investor", investorRouter);
 app.use("/api/investments", investmentsRouter);
 

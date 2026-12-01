@@ -1,8 +1,7 @@
 import "./css/index.css";
 import { BarChart } from "./BarChart.jsx";
 import { Link, useParams } from "react-router-dom";
-import { useEffect, useRef, useState } from "react";
-import { FiPlus } from "react-icons/fi";
+import { useEffect, useState } from "react";
 import {
   expectedAndActualQuarterReturns,
   investmentActualReturn,
@@ -15,7 +14,6 @@ import currency from "currency.js";
 import { IoSettingsOutline } from "react-icons/io5";
 import { authFetch } from "./authFetch";
 import { useAuth } from "./AuthContext";
-import { notifyDataChanged } from "./utils/reportRefresh";
 
 
 function InvestorDetail() {
@@ -24,9 +22,6 @@ function InvestorDetail() {
   const isAdmin = user?.role === "admin";
   const year = now.getFullYear();
   const [investorData, setInvestorData] = useState();
-  const [addEvent, SetAddEvent] = useState(false);
-  const [eventType, setEventType] = useState("Investment");
-  const targetRef = useRef(null);
   const [ddSelectedYear, setddSelectedYear] = useState(year);
   const [loading, setLoading] = useState(false);
   const [yearlyReturn, setYearlyReturn] = useState({});
@@ -76,12 +71,6 @@ function InvestorDetail() {
     fetchProperty();
   }, []);
 
-  useEffect(() => {
-    if (addEvent && targetRef.current) {
-      targetRef.current.scrollIntoView({ behavior: "smooth" });
-    }
-  }, [addEvent]);
-
   const yearsY = events.map((event) => {
     const date = event.event_date ?? event.to ?? event.from;
 
@@ -119,43 +108,6 @@ function InvestorDetail() {
 
     console.log(result);
   };*/
-
-  const handleAddEvent = async (e) => {
-    e.preventDefault();
-    const form = e.target;
-    const formData = new FormData(form);
-
-    const allEventData = Object.fromEntries(formData);
-
-    const payload = {
-      ...allEventData,
-      propertyId,
-      investorId,
-    };
-
-    console.log(payload);
-
-    const res = await authFetch("/event", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-
-    const data = await res.json();
-
-    setInvestorData((prev) => ({
-      ...prev,
-      events: [...prev.events, data],
-    }));
-
-    notifyDataChanged();
-    SetAddEvent(false);
-    setEventType("Investment");
-  };
-
-  const handleEventTypeChange = (e) => {
-    setEventType(e.target.value);
-  };
 
   const barChartData = {
     datasets: [
@@ -340,16 +292,6 @@ function InvestorDetail() {
                 ))}
               </select>
 
-              {isAdmin && (
-                <button
-                  className="add-investor"
-                  onClick={() => SetAddEvent(true)}
-                >
-                  {" "}
-                  <FiPlus style={{ fontSize: "26px" }} />
-                  Add Event
-                </button>
-              )}
             </div>
 
             <div className="capital_events_amount">
@@ -430,129 +372,6 @@ function InvestorDetail() {
               </div>
             </div>
           </div>
-
-          {isAdmin && addEvent && (
-            <>
-              {" "}
-              <div className="add-form-container" ref={targetRef}>
-                <h3
-                  style={{ fontSize: "1.5rem", color: "#2570C0" }}
-                  className="fw600"
-                >
-                  ADD NEW EVENT
-                </h3>
-                <p
-                  style={{ fontSize: "0.9rem", color: "#2570C0" }}
-                  className="fw600"
-                >
-                  Record a capital transaction for this investor
-                </p>
-
-                <form onSubmit={handleAddEvent}>
-                  <div className="add_event_form_wrapper">
-                    <div className="add-event-form" ref={targetRef}>
-                      <div className="column-flex">
-                        <label htmlFor="eventAmount" className="fw600">
-                          Event Amount
-                        </label>
-
-                        <span className="deal-input">
-                          <input
-                            id="eventAmount"
-                            name="event_amount"
-                            type="text"
-                            required
-                            style={{
-                              border: "none",
-                              outline: "none",
-                              backgroundColor: "transparent",
-                            }}
-                          ></input>
-                        </span>
-                      </div>
-
-                      <div className="column-flex">
-                        <label className="fw600">Event Type</label>
-                        <select
-                          name="event_type"
-                          className="deal-input"
-                          style={{ width: "auto" }}
-                          value={eventType}
-                          onChange={handleEventTypeChange}
-                        >
-                          <option value="Investment">Investment</option>
-                          <option value="Capital Call">Capital Call</option>
-                          <option value="Return to Capital">
-                            Return to Capital
-                          </option>
-                          <option value="Return">Return</option>
-                        </select>
-                      </div>
-
-                      {eventType === "Return" ? (
-                        <div style={{ display: "flex", gap: "5px" }}>
-                          <div className="column-flex">
-                            <label className="fw600">From Date</label>
-
-                            <input
-                              className="deal-input"
-                              type="date"
-                              style={{ width: "auto" }}
-                              name="from"
-                              required
-                            ></input>
-                          </div>
-                          <div className="column-flex">
-                            <label className="fw600">To Date</label>
-
-                            <input
-                              className="deal-input"
-                              type="date"
-                              style={{ width: "auto" }}
-                              name="to"
-                              required
-                            ></input>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="column-flex">
-                          <label className="fw600">Event Date</label>
-
-                          <input
-                            className="deal-input"
-                            type="date"
-                            style={{ width: "auto" }}
-                            name="event_date"
-                            required
-                          ></input>
-                        </div>
-                      )}
-
-                      <div className="column-flex">
-                        <label className="fw600">Notes</label>
-
-                        <textarea className="deal-input" name="notes" />
-                      </div>
-                    </div>
-
-                    <div className="add_event_btns">
-                      <button
-                        onClick={() => SetAddEvent(false)}
-                        className="add-investor"
-                        style={{ backgroundColor: "white", color: "black" }}
-                      >
-                        Cancel
-                      </button>
-
-                      <button type="submit" className="add-investor">
-                        Add Event
-                      </button>
-                    </div>
-                  </div>
-                </form>
-              </div>
-            </>
-          )}
 
           {/*{isAdmin && (
             <button

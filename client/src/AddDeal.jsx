@@ -14,8 +14,14 @@ function AddDeal() {
   const [CoSponsors, setCoSponsors] = useState(false);
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [Investor, setInvestor] = useState([
-    { investor_name: "", amount_invested: "", preferred_return: "" },
+    {
+      investor_name: "",
+      amount_invested: "",
+      preferred_return: "",
+      percentage: "100",
+    },
   ]);
+  const [submitError, setSubmitError] = useState("");
   const formRef = useRef(null);
   const imageHolder = useRef(null);
   const imageSelect = useRef(null);
@@ -23,7 +29,12 @@ function AddDeal() {
   const handleAddBtn = () => {
     setInvestor([
       ...Investor,
-      { investor_name: "", amount_invested: 0, preferred_return: 0 },
+      {
+        investor_name: "",
+        amount_invested: 0,
+        preferred_return: 0,
+        percentage: "",
+      },
     ]);
   };
 
@@ -68,6 +79,21 @@ function AddDeal() {
     let formData = new FormData(formRef.current);
     let allFormData = Object.fromEntries(formData);
 
+    setSubmitError("");
+
+    // every investor's percentage of the investment must add up to 100
+    const totalPercentage = Investor.reduce(
+      (sum, inv) => sum + (Number(inv.percentage) || 0),
+      0,
+    );
+    const everyPercentage = Investor.every((inv) => Number(inv.percentage) > 0);
+    if (!everyPercentage || Math.abs(totalPercentage - 100) > 0.01) {
+      setSubmitError(
+        "Each investor needs a percentage, and the percentages must add up to 100%.",
+      );
+      return;
+    }
+
     const picFile = imageSelect.current.files[0];
 
     const uploadToCloudinary = async (file) => {
@@ -99,19 +125,28 @@ function AddDeal() {
       pictures: uploadedPicUrl,
     };
 
-    console.log(payload);
     try {
-      /**await fetch("https://thg-1.vercel.app/api/properties/addDeal", {*/
-       await authFetch("/properties/addDeal", {
+      const res = await authFetch("/properties/addDeal", {
+        method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || "The property could not be created.");
+      }
     } catch (error) {
-      console.log(error);
+      setSubmitError(error.message || "The property could not be created.");
+      return;
     }
 
     setInvestor([
-      { investor_name: "", amount_invested: "", preferred_return: "" },
+      {
+        investor_name: "",
+        amount_invested: "",
+        preferred_return: "",
+        percentage: "100",
+      },
     ]);
 
     imageHolder.current.src = "";
@@ -341,6 +376,23 @@ function AddDeal() {
                     onChange={(e) => handleChange(e, i)}
                   ></input>
                 </div>
+                <div className="column-flex" style={{ alignItems: "start" }}>
+                  <label
+                    htmlFor={`percentage_${i}`}
+                    className="fw600"
+                    style={{ marginBottom: "10px" }}
+                  >
+                    Percentage of Investment (%){" "}
+                  </label>
+                  <input
+                    type="text"
+                    name="percentage"
+                    id={`percentage_${i}`}
+                    className="deal-input"
+                    value={value.percentage}
+                    onChange={(e) => handleChange(e, i)}
+                  ></input>
+                </div>
                 {CoSponsors && (
                   <button
                     type="button"
@@ -355,6 +407,8 @@ function AddDeal() {
             </>
           ))}
         </div>
+
+        {submitError && <p className="pd-error">{submitError}</p>}
 
         <button type="submit" className="submitBtn" onClick={submitData}>
           Create New Property

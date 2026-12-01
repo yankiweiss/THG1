@@ -1,6 +1,7 @@
 // client/src/Reports.jsx
 import "./css/index.css";
 import "./css/reports.css";
+import "./css/poolreport.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { format, parseISO, startOfDay } from "date-fns";
 import Loading from "./Loading";
@@ -249,6 +250,18 @@ function Reports() {
     [all, investmentSel, investorSel],
   );
 
+  // the pool report is about whole investments, so only the Investment
+  // selection (and the Date) apply to it
+  const poolData = useMemo(
+    () =>
+      all.filter(
+        (r) =>
+          investmentSel.length === 0 ||
+          investmentSel.includes(String(r.property_id)),
+      ),
+    [all, investmentSel],
+  );
+
   const range = useMemo(() => {
     const d = (v) => (v ? startOfDay(parseISO(v)) : null);
     if (dateMode === "on") return { from: d(onDate), to: d(onDate) };
@@ -294,6 +307,13 @@ function Reports() {
           >
             To Date Report
           </button>
+          <button
+            type="button"
+            className={`rp-tab ${tab === "pool" ? "rp-tab-on" : ""}`}
+            onClick={() => setTab("pool")}
+          >
+            Pool Report
+          </button>
         </div>
 
         <div className="rp-filter">
@@ -322,13 +342,15 @@ function Reports() {
               />
             </Field>
 
-            <Field label="Event" className="rp-f-main">
-              <MultiSelect
-                options={EVENT_OPTIONS}
-                value={eventSel}
-                onChange={changeEvents}
-              />
-            </Field>
+            {tab !== "pool" && (
+              <Field label="Event" className="rp-f-main">
+                <MultiSelect
+                  options={EVENT_OPTIONS}
+                  value={eventSel}
+                  onChange={changeEvents}
+                />
+              </Field>
+            )}
 
             <Field label="Date" className="rp-f-date">
               <div className="rp-date">
@@ -374,46 +396,51 @@ function Reports() {
             </Field>
           </div>
 
-          {/* LINE B */}
-          <div className="rp-line">
-            <Field label="Investor" className="rp-f-main">
-              <MultiSelect
-                options={nameOptions(investorOptions)}
-                value={investorSel}
-                onChange={setInvestorSel}
-              />
-            </Field>
+          {tab !== "pool" && (
+            <>
+              {/* LINE B */}
+              <div className="rp-line">
+                <Field label="Investor" className="rp-f-main">
+                  <MultiSelect
+                    options={nameOptions(investorOptions)}
+                    value={investorSel}
+                    onChange={setInvestorSel}
+                  />
+                </Field>
 
-            <Field label="By ID #" className="rp-f-small">
-              <MultiSelect
-                options={idOptions(investorOptions)}
-                value={investorSel}
-                onChange={setInvestorSel}
-              />
-            </Field>
+                <Field label="By ID #" className="rp-f-small">
+                  <MultiSelect
+                    options={idOptions(investorOptions)}
+                    value={investorSel}
+                    onChange={setInvestorSel}
+                  />
+                </Field>
 
-            {showActual && (
-              <Field label="Actual vs Preferred" className="rp-f-wide">
-                <MultiSelect
-                  options={COMPARE_OPTIONS}
-                  value={compareSel}
-                  onChange={setCompareSel}
-                />
-              </Field>
-            )}
-          </div>
+                {showActual && (
+                  <Field label="Actual vs Preferred" className="rp-f-wide">
+                    <MultiSelect
+                      options={COMPARE_OPTIONS}
+                      value={compareSel}
+                      onChange={setCompareSel}
+                    />
+                  </Field>
+                )}
+              </div>
+            </>
+          )}
         </div>
 
         {error && <p className="pd-error">{error}</p>}
 
-        {tab === "quarterly" ? (
+        {tab === "quarterly" && (
           <QuarterlyReport
             data={filtered}
             range={range}
             eventSel={eventSel}
             compare={compare}
           />
-        ) : (
+        )}
+        {tab === "todate" && (
           <ToDateReport
             data={filtered}
             range={range}
@@ -421,6 +448,156 @@ function Reports() {
             compare={compare}
           />
         )}
+        {tab === "pool" && <PoolReport data={poolData} range={range} />}
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- Pool report ---------------- */
+
+// One column per investment; for every year and quarter two rows:
+// the pool's Actual Return and its Preferred Return (all investors added up).
+// Actual Return is green when it equals or beats the Preferred Return, red when below.
+function PoolReport({ data, range }) {
+  const pools = useMemo(() => {
+    const byProperty = new Map();
+    data.forEach((inv) => {
+      if (!byProperty.has(inv.property_id)) {
+        byProperty.set(inv.property_id, {
+          id: inv.property_id,
+          name: inv.property_name,
+          closing: inv.closing_date,
+          investors: [],
+        });
+      }
+      byProperty.get(inv.property_id).investors.push(inv);
+    });
+    return [...byProperty.values()].sort((a, b) =>
+      String(a.name).localeCompare(String(b.name)),
+    );
+  }, [data]);
+
+  const thisYear = new Date().getFullYear();
+
+  const years = useMemo(() => {
+    if (!pools.length) return [];
+    const first = Math.min(
+      ...pools.map((p) => parseISO(p.closing).getFullYear()),
+    );
+    const list = [];
+    for (let y = first; y <= thisYear; y++) {
+      if (range.from && y < range.from.getFullYear()) continue;
+      if (range.to && y > range.to.getFullYear()) continue;
+      list.push(y);
+    }
+    return list;
+  }, [pools, range, thisYear]);
+
+  // cells[poolId][year][quarterIndex] = { actual, preferred } | null
+  const cells = useMemo(() => {
+    const out = {};
+    pools.forEach((pool) => {
+      out[pool.id] = {};
+      years.forEach((year) => {
+        const perQuarter = [null, null, null, null];
+        pool.investors.forEach((inv) => {
+          const row = quarterlyRows(inv, [year])[0];
+          row.quarters.forEach((q, i) => {
+            if (!q) return;
+            const qs = new Date(year, i * 3, 1);
+            const qe = new Date(year, (i + 1) * 3, 0);
+            if (range.from && qe < range.from) return;
+            if (range.to && qs > range.to) return;
+            if (!perQuarter[i]) perQuarter[i] = { actual: 0, preferred: 0 };
+            perQuarter[i].actual += q.actual;
+            perQuarter[i].preferred += q.preferred;
+          });
+        });
+        out[pool.id][year] = perQuarter;
+      });
+    });
+    return out;
+  }, [pools, years, range]);
+
+  if (!pools.length)
+    return <p className="rp-empty">No investments match the filter.</p>;
+  if (!years.length)
+    return <p className="rp-empty">No quarters match the filter.</p>;
+
+  return (
+    <div className="rp-card">
+      <h3 className="rp-card-title">
+        Pool Report{" "}
+        <span className="rp-muted">
+          Actual Return of the whole investment vs its Preferred Return
+        </span>
+      </h3>
+      <div className="rp-scroll">
+        <table className="rp-table rp-pool-table">
+          <thead>
+            <tr>
+              <th>Year</th>
+              <th>Quarter</th>
+              <th></th>
+              {pools.map((p) => (
+                <th key={p.id} className="rp-q">
+                  {p.name}
+                  <br />
+                  <span className="rp-pool-id">ID #{p.id}</span>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {years.map((year) =>
+              [0, 1, 2, 3].flatMap((qi) =>
+                [0, 1].map((line) => (
+                  <tr
+                    key={`${year}-${qi}-${line}`}
+                    className={qi === 3 && line === 1 ? "rp-year-end" : ""}
+                  >
+                    {qi === 0 && line === 0 && (
+                      <td rowSpan={8} className="rp-pool-year rp-year-end">
+                        {year}
+                      </td>
+                    )}
+                    {line === 0 && (
+                      <td
+                        rowSpan={2}
+                        className={`rp-pool-q${qi === 3 ? " rp-year-end" : ""}`}
+                      >
+                        Q{qi + 1}
+                      </td>
+                    )}
+                    <td className="rp-pool-label">
+                      {line === 0 ? "Actual Return" : "Preferred Return"}
+                    </td>
+                    {pools.map((p) => {
+                      const cell = cells[p.id][year][qi];
+                      if (!cell) {
+                        return (
+                          <td key={p.id} className="rp-na">
+                            —
+                          </td>
+                        );
+                      }
+                      if (line === 1) {
+                        return <td key={p.id}>{money(cell.preferred)}</td>;
+                      }
+                      const good = cents(cell.actual) >= cents(cell.preferred);
+                      return (
+                        <td key={p.id} className={good ? "rp-pos" : "rp-neg"}>
+                          {money(cell.actual)}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                )),
+              ),
+            )}
+          </tbody>
+        </table>
       </div>
     </div>
   );

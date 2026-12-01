@@ -40,6 +40,40 @@ LEFT JOIN (
   }
 };
 
+// Change one investor's share (percentage) of an investment.
+// Only events added AFTER the change use the new percentage.
+const updateInvestmentPercentage = async (req, res) => {
+  const id = Number(req.params.id);
+  const percentage = Number(req.body?.percentage);
+
+  if (!Number.isInteger(id)) {
+    return res.status(400).json({ error: "Bad investment id." });
+  }
+  if (!Number.isFinite(percentage) || percentage <= 0 || percentage > 100) {
+    return res
+      .status(400)
+      .json({ error: "Percentage must be above 0 and at most 100." });
+  }
+
+  try {
+    const result = await dataBasePool.query(
+      `UPDATE investments
+       SET percentage = $1
+       WHERE id = $2
+       RETURNING id, property_id, investor_id, percentage`,
+      [percentage, id],
+    );
+    if (result.rowCount === 0) {
+      return res.status(404).json({ error: "Investment not found." });
+    }
+    return res.json(result.rows[0]);
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ error: "Server error" });
+  }
+};
+
+export { updateInvestmentPercentage };
 export default getAllInvestments;
 
 

@@ -1,10 +1,23 @@
 import dataBasePool from "../model/db.js";
 
 const addingInvestorToProp = async (req, res) => {
-  const { investor_name, invested_amount, perf_return, property_id } = req.body;
+  const { investor_name, invested_amount, perf_return, property_id, percentage } =
+    req.body;
+
+  // the investor's share of this investment (used to divide pool events)
+  const pct = Number(percentage);
+  if (!Number.isFinite(pct) || pct <= 0 || pct > 100) {
+    return res
+      .status(400)
+      .json({ error: "Percentage must be above 0 and at most 100." });
+  }
+
+  const client = await dataBasePool.connect();
 
   try {
-    const investorResults = await dataBasePool.query(
+    await client.query("BEGIN");
+
+    const investorResults = await client.query(
       `INSERT INTO investors (name)
        VALUES ($1)
        RETURNING id`,
@@ -13,16 +26,22 @@ const addingInvestorToProp = async (req, res) => {
 
     const investorID = investorResults.rows[0].id;
 
-    const investmentResults = await dataBasePool.query(
-      `INSERT INTO investments 
-      (investor_id, property_id, invested_amount, perf_return) VALUES ($1, $2, $3, $4)
+    const investmentResults = await client.query(
+      `INSERT INTO investments
+      (investor_id, property_id, invested_amount, perf_return, percentage)
+      VALUES ($1, $2, $3, $4, $5)
       RETURNING *`,
-      [investorID, property_id, invested_amount, perf_return],
+      [investorID, property_id, invested_amount, perf_return, pct],
     );
+
+    await client.query("COMMIT");
     res.json(investmentResults.rows[0]);
   } catch (error) {
+    await client.query("ROLLBACK");
     console.error(error);
     res.status(500).json({ error: "Server error" });
+  } finally {
+    client.release();
   }
 };
 

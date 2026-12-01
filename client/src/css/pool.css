@@ -1,0 +1,229 @@
+/* client/src/css/pool.css - the "Investment pool" section on the Investment page */
+
+.pool-section {
+  margin-top: 40px;
+  padding: 24px;
+  max-width: 1100px;
+  box-sizing: border-box;
+  background: #f0f6ff;
+  border-radius: 10px;
+  box-shadow: 0px 3px 7px #1b3c77bf;
+}
+
+.pool-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 20px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.pool-sub {
+  color: #5b7aa8;
+  font-size: 13px;
+  margin: 4px 0 0;
+}
+.pool-title {
+  margin: 22px 0 8px;
+}
+
+/* ---- add event form ---- */
+.pool-form {
+  background: #fff;
+  border-radius: 8px;
+  padding: 18px;
+  margin-bottom: 18px;
+  box-shadow: 0px 1px 7px #002b79b4;
+}
+.pool-form-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 12px 0;
+}
+.pool-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-weight: 600;
+  font-size: 13px;
+}
+.pool-field input,
+.pool-field select,
+.pool-field textarea {
+  min-width: 200px;
+  padding: 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 15px;
+  font-weight: 400;
+  background: #fff;
+}
+.pool-notes textarea {
+  width: 100%;
+  max-width: 560px;
+  box-sizing: border-box;
+}
+
+.pool-ar {
+  margin: 8px 0 4px;
+}
+.pool-ar-default {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+.pool-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+/* ---- tables ---- */
+.pool-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.pool-table {
+  border-collapse: collapse;
+  background: #fff;
+  border-radius: 8px;
+  font-size: 14px;
+}
+.pool-table th,
+.pool-table td {
+  padding: 7px 12px;
+  border-bottom: 1px solid #e3e8ef;
+  text-align: left;
+  vertical-align: top;
+}
+.pool-table th {
+  background: #e6ecff;
+  font-weight: 600;
+  font-size: 13px;
+}
+.pool-nowrap {
+  white-space: nowrap;
+}
+.pool-preview {
+  margin: 10px 0;
+}
+.pool-total-row td {
+  font-weight: 600;
+  background: #f7faff;
+}
+.pool-ok {
+  color: #15803d;
+  font-weight: 600;
+}
+.pool-bad {
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+.pool-pct-input {
+  width: 110px;
+  padding: 5px 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 14px;
+}
+.pool-save {
+  background: #2570c0;
+  color: #fff;
+  border: 0;
+  border-radius: 6px;
+  padding: 5px 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pool-del {
+  background: transparent;
+  border: 0;
+  color: #c62828;
+  font-size: 20px;
+  cursor: pointer;
+  line-height: 1;
+}
+
+/* keep the pool tables compact even though the app styles every table row */
+.pool-section .pool-table tr {
+  height: auto !important;
+  background: transparent !important;
+}
+.pool-section .pool-table th,
+.pool-section .pool-table td {
+  height: auto !important;
+  padding: 6px 12px !important;
+  background: #fff;
+  vertical-align: middle;
+}
+.pool-section .pool-table th {
+  background: #e6ecff;
+}
+.pool-section .pool-table tbody tr:nth-child(even) td {
+  background: #f7faff;
+}
+.pool-section .pool-table .pool-total-row td {
+  background: #eef3ff;
+}
+
+/* ---------- Pool report ---------- */
+.rp-pool-table th,
+.rp-pool-table td {
+  text-align: right;
+}
+.rp-pool-table th.rp-q {
+  text-align: center;
+}
+.rp-pool-id {
+  font-weight: 400;
+  font-size: 11px;
+  opacity: 0.85;
+}
+.rp-pool-table td.rp-pool-year,
+.rp-pool-table td.rp-pool-q {
+  text-align: center;
+  font-weight: 700;
+  background: #f3f6fb;
+}
+.rp-pool-table td.rp-pool-label {
+  text-align: left;
+  white-space: nowrap;
+}
+.rp-pool-table tr.rp-year-end td {
+  border-bottom: 2px solid #2570c0;
+}
+
+/* narrow table: every column only as wide as its text */
+.rp-page .rp-pool-table {
+  width: max-content !important;
+  max-width: none;
+  table-layout: auto;
+}
+.rp-page .rp-pool-table th,
+.rp-page .rp-pool-table td {
+  width: 1% !important;
+}
+.rp-page .rp-pool-table th:nth-child(-n + 3),
+.rp-page .rp-pool-table td.rp-pool-year,
+.rp-page .rp-pool-table td.rp-pool-q,
+.rp-page .rp-pool-table td.rp-pool-label {
+  width: 1px !important;
+  white-space: nowrap;
+  padding-left: 10px !important;
+  padding-right: 10px !important;
+}
+.rp-page .rp-pool-table th:nth-child(1),
+.rp-page .rp-pool-table th:nth-child(2) {
+  text-align: center;
+}
+.rp-page .rp-pool-table th.rp-q {
+  white-space: nowrap;
+  min-width: 120px;
+}
+.rp-page .rp-pool-table td:nth-child(n + 4) {
+  min-width: 120px;
+}
